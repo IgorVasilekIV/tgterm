@@ -4,7 +4,7 @@ from src.init import logger, bot, router
 import asyncio
 from aiogram import types, Router, F, exceptions
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions
 
 
 @router.message(Command("start"))
@@ -23,7 +23,8 @@ async def start_cmd(message: Message):
         f"Uptime: {utils.get_uptime()}\n\n"
         "Use /help to get help information",
         parse_mode="HTML",
-        reply_markup=inline_kb
+        reply_markup=inline_kb,
+        link_preview_options=LinkPreviewOptions(is_disabled=True)
     )
     
 @router.message(Command("help"))
@@ -41,7 +42,8 @@ async def help_cmd(message: Message):
         "/terminal - Access the terminal\n\n"
         "Use the buttons below to access system information.",
         parse_mode="HTML",
-        reply_markup=inline_kb
+        reply_markup=inline_kb,
+        link_preview_options=LinkPreviewOptions(is_disabled=True)
     )
     
 @router.message(Command("terminal"))
@@ -55,12 +57,10 @@ async def terminal_cmd(message: Message, command: CommandObject):
     
 @router.callback_query(F.data == "inl_systemd")
 async def inline_systemd_callback(callback: CallbackQuery):
-    await callback.answer("Fetching systemd info...")
     await asyncio.sleep(1)
     await callback.answer("Nah, just kidding :p", show_alert=True)
     
 @router.callback_query(F.data == "inl_docker")
 async def inline_docker_callback(callback: CallbackQuery):
-    await callback.answer("Fetching Docker info...")
     await asyncio.sleep(1)
     await callback.answer("Nah, just kidding :p", show_alert=True)
