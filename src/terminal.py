@@ -4,9 +4,21 @@ import time
 from pathlib import Path
 
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.types import ChosenInlineResult, InlineKeyboardButton, InlineKeyboardMarkup
+from src.init import bot, logger
 
 MAX_LINES = 2000
 MAX_MSG_LEN = 4096
+
+
+def terminal_keyboard(command):
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=" ", style="primary", switch_inline_query_current_chat=command)
+            ]
+        ]
+    )
 
 
 def _clip(text, limit):
@@ -53,17 +65,44 @@ async def _drain(stream, sink):
             sink.append(text)
 
 
-async def _update(message, text):
+async def _update_message(status, text):
     try:
-        await message.edit_text(text, parse_mode="HTML")
+        await status.edit_text(text, parse_mode="HTML")
     except TelegramBadRequest as e:
         if "not modified" not in e.message:
-            await message.answer(text, parse_mode="HTML")
+            await status.answer(text, parse_mode="HTML")
+
+
+async def _update_inline(inline_message_id, text, command):
+    try:
+        await bot.edit_message_text(text, inline_message_id=inline_message_id, parse_mode="HTML", reply_markup=terminal_keyboard(command))
+    except TelegramBadRequest as e:
+        if "not modified" not in e.message:
+            logger.warning("Could not update inline terminal message: %s", e.message)
 
 
 async def execute(message, command):
     start = time.monotonic()
-    status = await message.answer(_render(command, [], []), parse_mode="HTML")
+
+    inline_id = None
+    status = None
+    if isinstance(message, ChosenInlineResult):
+        inline_id = message.inline_message_id
+        if not inline_id:
+            status = await bot.send_message(
+                message.from_user.id, _render(command, [], []), parse_mode="HTML"
+            )
+    else:
+        status = await message.answer(_render(command, [], []), parse_mode="HTML")
+
+    async def update(text):
+        if inline_id:
+            await _update_inline(inline_id, text, command)
+        else:
+            await _update_message(status, text)
+
+    if inline_id:
+        await update(_render(command, [], []))
 
     proc = await asyncio.create_subprocess_exec(
         "/bin/bash", "-c", command,
@@ -83,7 +122,7 @@ async def execute(message, command):
             count = len(stdout_lines) + len(stderr_lines)
             if count != last_count:
                 last_count = count
-                await _update(status, _render(command, stdout_lines, stderr_lines))
+                await update(_render(command, stdout_lines, stderr_lines))
             try:
                 await asyncio.wait_for(proc.wait(), timeout=0.2)
                 break
@@ -93,8 +132,16 @@ async def execute(message, command):
         await asyncio.gather(out_task, err_task)
 
     elapsed_ms = (time.monotonic() - start) * 1000
-    await _update(
-        status,
+    await update(
         _render(command, stdout_lines, stderr_lines,
                 running=False, exit_code=proc.returncode, elapsed_ms=elapsed_ms),
     )
+
+    if inline_id:
+        try:
+            await bot.edit_message_reply_markup(
+                inline_message_id=inline_id, reply_markup=terminal_keyboard(command)
+            )
+        except TelegramBadRequest as e:
+            if "not modified" not in e.message:
+                logger.warning("Could not update terminal keyboard: %s", e.message)

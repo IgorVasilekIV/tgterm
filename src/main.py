@@ -4,7 +4,7 @@ from src.init import logger, bot, router
 import asyncio
 from aiogram import types, Router, F, exceptions
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions, InlineQuery, InlineQueryResultArticle
 
 
 @router.message(Command("start"))
@@ -55,6 +55,7 @@ async def terminal_cmd(message: Message, command: CommandObject):
     
     await terminal.execute(message, args)
     
+    
 @router.callback_query(F.data == "inl_systemd")
 async def inline_systemd_callback(callback: CallbackQuery):
     await asyncio.sleep(1)
@@ -64,3 +65,30 @@ async def inline_systemd_callback(callback: CallbackQuery):
 async def inline_docker_callback(callback: CallbackQuery):
     await asyncio.sleep(1)
     await callback.answer("Nah, just kidding :p", show_alert=True)
+    
+
+@router.inline_query()
+async def inline_terminal(query: InlineQuery):
+    command = query.query.strip()
+    if not command:
+        return
+    
+    result = InlineQueryResultArticle(
+        id="terminal_exec",
+        title="Execute Command",
+        input_message_content=types.InputTextMessageContent(
+            message_text=f"Executing command: <code>{command}</code>",
+            parse_mode="HTML"
+        ),
+        description=f"Execute the command: {command}",
+        reply_markup=terminal.terminal_keyboard(command),
+    )
+    await query.answer(results=[result], cache_time=0)
+    
+@router.chosen_inline_result(F.result_id == "terminal_exec")
+async def inline_terminal_exec(chosen: types.ChosenInlineResult):
+    command = chosen.query.strip()
+    if not command:
+        return
+    
+    await terminal.execute(chosen, command)
