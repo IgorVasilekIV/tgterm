@@ -1,6 +1,7 @@
 import asyncio
 import html
 import time
+from pathlib import Path
 
 from aiogram.exceptions import TelegramBadRequest
 
@@ -66,6 +67,7 @@ async def execute(message, command):
 
     proc = await asyncio.create_subprocess_exec(
         "/bin/bash", "-c", command,
+        cwd=str(Path.home()),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
