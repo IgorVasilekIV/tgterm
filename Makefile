@@ -1,4 +1,4 @@
-.PHONY: run install up stop down logs
+.PHONY: run install
 
 run:
 	python3 main.py
