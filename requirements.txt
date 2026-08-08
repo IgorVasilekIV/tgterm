@@ -6,3 +6,4 @@ psutil==7.2.2
 pydbus==0.6.0
 aiofiles==25.1.0
 PyGObject==3.50.0
+docker==7.2.0

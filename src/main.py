@@ -1,18 +1,10 @@
-from src import utils, terminal, systemd
+from src import utils, terminal, systemd, docker
 from src.init import logger, bot, router
 
 import asyncio
 from aiogram import types, Router, F, exceptions
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions, InlineQuery, InlineQueryResultArticle, InputRichMessage
-
-
-inline_kb = InlineKeyboardMarkup(
-    inline_keyboard=[
-        [InlineKeyboardButton(text="Systemd", style="primary", icon_custom_emoji_id='6019462434178211398', callback_data="inl_systemd"),
-        InlineKeyboardButton(text="Docker", style="primary", icon_custom_emoji_id='6024106569430472546', callback_data="inl_docker")],
-    ]
-)
+from aiogram.types import Message, CallbackQuery, LinkPreviewOptions, InlineQuery, InlineQueryResultArticle
 
 @router.message(Command("start"))
 async def start_cmd(message: Message):
@@ -24,7 +16,7 @@ async def start_cmd(message: Message):
         f"Uptime: {utils.get_uptime()}\n\n"
         "Use /help to get help information",
         parse_mode="HTML",
-        reply_markup=inline_kb,
+        reply_markup=utils.inline_kb,
         link_preview_options=LinkPreviewOptions(is_disabled=True)
     )
     
@@ -37,7 +29,7 @@ async def help_cmd(message: Message):
         "/terminal - Access the terminal\n\n"
         "Use the buttons below to access system information.",
         parse_mode="HTML",
-        reply_markup=inline_kb,
+        reply_markup=utils.inline_kb,
         link_preview_options=LinkPreviewOptions(is_disabled=True)
     )
     
@@ -50,46 +42,13 @@ async def terminal_cmd(message: Message, command: CommandObject):
     
     await terminal.execute(message, args)
 
-async def _send_systemd_table(target: Message | CallbackQuery):
-    services = await systemd.get_services()
-    if not services:
-        text = "You don't have any services. Add them via /systemd <service>"
-        if isinstance(target, CallbackQuery):
-            await target.answer(text)
-        else:
-            await target.reply(text)
-        return
-
-    infos = []
-    for service in services:
-        name = service if isinstance(service, str) else service.get("name")
-        if not name:
-            continue
-        info = await systemd.get_service_info(name)
-        if info:
-            infos.append(info)
-
-    if not infos:
-        text = "Could not get any service info"
-        if isinstance(target, CallbackQuery):
-            await target.answer(text)
-        else:
-            await target.reply(text)
-        return
-
-    table = utils.build_table(infos)
-    if isinstance(target, CallbackQuery):
-        await target.message.edit_text(rich_message=InputRichMessage(html=table), reply_markup=inline_kb)
-        await target.answer()
-    else:
-        await target.answer_rich(InputRichMessage(html=table), reply_markup=inline_kb)
 
 
 @router.message(Command("systemd"))
 async def systemd_cmd(message: Message, command: CommandObject):
     args = command.args
     if not args:
-        await _send_systemd_table(message)
+        await utils._send_systemd_table(message)
         return
     args = args.split()
     flags = set(args) & {"--add", "--rm"}
@@ -111,14 +70,13 @@ async def systemd_cmd(message: Message, command: CommandObject):
 
 @router.callback_query(F.data == "inl_systemd")
 async def inline_systemd_callback(callback: CallbackQuery):
-    await _send_systemd_table(callback)
+    await utils._send_systemd_table(callback)
     
 @router.callback_query(F.data == "inl_docker")
 async def inline_docker_callback(callback: CallbackQuery):
-    await asyncio.sleep(1)
-    await callback.answer("Nah, just kidding :p", show_alert=True)
+    await utils._send_docker_table(callback)
     
-
+    
 @router.inline_query()
 async def inline_terminal(query: InlineQuery):
     command = query.query.strip()

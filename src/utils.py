@@ -4,6 +4,15 @@ import time
 from datetime import datetime
 from html import escape
 from src.init import START_TIME
+from src import systemd, docker
+from aiogram.types import Message, CallbackQuery, InputRichMessage, InlineKeyboardMarkup, InlineKeyboardButton
+
+inline_kb = InlineKeyboardMarkup(
+    inline_keyboard=[
+        [InlineKeyboardButton(text="Systemd", style="primary", icon_custom_emoji_id='6019462434178211398', callback_data="inl_systemd"),
+        InlineKeyboardButton(text="Docker", style="primary", icon_custom_emoji_id='6024106569430472546', callback_data="inl_docker")],
+    ]
+)
 
 def get_commit() -> tuple[str, str, str]:
     """
@@ -117,3 +126,131 @@ def build_table(services: list[dict]) -> str:
 
 def _cell(value) -> str:
     return escape(str(value))
+
+async def _send_systemd_table(target: Message | CallbackQuery):
+    services = await systemd.get_services()
+    if not services:
+        text = "You don't have any services. Add them via /systemd <service>"
+        if isinstance(target, CallbackQuery):
+            await target.answer(text)
+        else:
+            await target.reply(text)
+        return
+
+    infos = []
+    for service in services:
+        name = service if isinstance(service, str) else service.get("name")
+        if not name:
+            continue
+        info = await systemd.get_service_info(name)
+        if info:
+            infos.append(info)
+
+    if not infos:
+        text = "Could not get any service info"
+        if isinstance(target, CallbackQuery):
+            await target.answer(text)
+        else:
+            await target.reply(text)
+        return
+
+    table = build_table(infos)
+    if isinstance(target, CallbackQuery):
+        await target.message.edit_text(rich_message=InputRichMessage(html=table), reply_markup=inline_kb)
+        await target.answer()
+    else:
+        await target.answer_rich(InputRichMessage(html=table), reply_markup=inline_kb)
+
+def _fmt_docker_status(info: dict) -> str:
+    state = info.get("state") or {}
+    status = state.get("Status") or info.get("status") or "-"
+    if state.get("OOMKilled"):
+        status = "OOMKilled"
+    elif state.get("Paused"):
+        status = "paused"
+    return escape(str(status))
+
+def _fmt_docker_mem(mem: str) -> str:
+    if not mem:
+        return "-"
+    try:
+        usage, limit = mem.split(" / ")
+        return f"{_fmt_bytes(int(usage))} / {_fmt_bytes(int(limit))}"
+    except (ValueError, TypeError):
+        return mem
+
+def _fmt_docker_ports(ports) -> str:
+    if not ports:
+        return "-"
+    out = []
+    for binding, targets in ports.items():
+        for t in targets or []:
+            out.append(f"{binding}:{t.get('HostPort')}")
+    return escape(", ".join(out) or "-")
+
+def _fmt_docker_image(image) -> str:
+    if not image:
+        return "-"
+    tags = image if isinstance(image, list) else [image]
+    return escape(", ".join(str(t) for t in tags) or "-")
+
+def build_docker_table(containers: list[dict]) -> str:
+    """
+    Build an HTML table of docker containers, one column per container
+    """
+    cells = [
+        lambda c: c.get("id") or "-",
+        _fmt_docker_status,
+        lambda c: _fmt_docker_image(c.get("image")),
+        lambda c: f"{c.get('cpu')}%" if c.get("cpu") is not None else "-",
+        lambda c: _fmt_docker_mem(c.get("mem")),
+        lambda c: _fmt_docker_ports(c.get("ports")),
+        lambda c: c.get("RestartPolicy", {}).get("Name") or "-",
+        lambda c: c.get("created", "")[:19] or "-",
+        lambda c: " ".join(c.get("cmd") or []) or "-",
+    ]
+    names = ["ID", "Status", "Image", "CPU", "Memory", "Ports", "Restart", "Created", "Command"]
+
+    header = "<tr><th>Property</th>" + "".join(f"<th>{escape(c.get('id') or '-')}</th>" for c in containers) + "</tr>"
+    rows = []
+    for name, get in zip(names, cells):
+        rows.append(
+            "<tr>"
+            + f"<th>{escape(name)}</th>"
+            + "".join(f"<td>{_cell(get(c))}</td>" for c in containers)
+            + "</tr>"
+        )
+
+    return f"<table>{header}{''.join(rows)}</table>"
+
+async def _send_docker_table(target: Message | CallbackQuery):
+    containers = docker.list_containers()
+    if not containers:
+        text = "No containers found"
+        if isinstance(target, CallbackQuery):
+            await target.answer(text)
+        else:
+            await target.reply(text)
+        return
+
+    infos = []
+    for name in containers:
+        try:
+            infos.append(docker.get_container(name))
+        except docker.errors.NotFound:
+            continue
+
+    if not infos:
+        text = "Could not get any container info"
+        if isinstance(target, CallbackQuery):
+            await target.answer(text)
+        else:
+            await target.reply(text)
+        return
+
+    table = build_docker_table(infos)
+    if isinstance(target, CallbackQuery):
+        await target.message.edit_text(rich_message=InputRichMessage(html=table), reply_markup=inline_kb)
+        await target.answer()
+    else:
+        await target.answer_rich(InputRichMessage(html=table), reply_markup=inline_kb)
