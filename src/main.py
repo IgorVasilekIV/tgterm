@@ -56,12 +56,12 @@ async def systemd_cmd(message: Message, command: CommandObject):
     
     if "--add" in flags:
         if name and await systemd.add_service(name):
-            await message.answer("Succesfully added")
+            await message.answer("Successfully added")
         else:
             await message.answer("Error. Try to use another name")
     elif "--rm" in flags:
         if name and await systemd.remove_service(name):
-            await message.answer("Succesfully removed")
+            await message.answer("Successfully removed")
         else:
             await message.answer("Error. Try to use another name")
     else:
