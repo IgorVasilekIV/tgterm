@@ -5,6 +5,7 @@ from datetime import datetime
 from html import escape
 from src.init import START_TIME
 from src import systemd, docker
+from docker.errors import NotFound
 from aiogram.types import Message, CallbackQuery, InputRichMessage, InlineKeyboardMarkup, InlineKeyboardButton
 
 inline_kb = InlineKeyboardMarkup(
@@ -237,7 +238,7 @@ async def _send_docker_table(target: Message | CallbackQuery):
     for name in containers:
         try:
             infos.append(docker.get_container(name))
-        except docker.errors.NotFound:
+        except NotFound:
             continue
 
     if not infos:
