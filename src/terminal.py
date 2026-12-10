@@ -107,12 +107,15 @@ async def execute(message, command):
     status = None
     if isinstance(message, ChosenInlineResult):
         inline_id = message.inline_message_id
+        key = ("inline", inline_id) if inline_id else ("inline-user", message.from_user.id, time.monotonic_ns())
         if not inline_id:
             status = await bot.send_message(
                 message.from_user.id, _render(command, [], []), parse_mode="HTML"
             )
+            key = f"{status.chat.id}:{status.message_id}"
     else:
         status = await message.answer(_render(command, [], []), parse_mode="HTML")
+        key = f"{status.chat.id}:{status.message_id}"
 
     async def update(text):
         if inline_id:
