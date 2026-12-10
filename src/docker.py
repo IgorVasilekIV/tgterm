@@ -42,6 +42,10 @@ def get_container(name: str) -> dict[str]:
     system_delta = (cpu_stats.get("system_cpu_usage") or 0) - (precpu_stats.get("system_cpu_usage") or 0)
     online_cpus = cpu_stats.get("online_cpus") or len(cpu_usage.get("percpu_usage") or [])
     cpu_percent = round(cpu_delta / system_delta * online_cpus * 100, 2) if system_delta > 0 else 0
+    memory_stats = stats.get("memory_stats", {})
+    memory_usage = memory_stats.get("usage")
+    memory_limit = memory_stats.get("limit")
+    memory = f"{memory_usage if memory_usage is not None else 'N/A'} / {memory_limit if memory_limit is not None else 'N/A'}"
     return {
         "id": cont.short_id,
         "status": cont.status,
@@ -50,7 +54,7 @@ def get_container(name: str) -> dict[str]:
         "state": attrs["State"],
         "RestartPolicy": attrs["HostConfig"].get("RestartPolicy"),
         "cpu": cpu_percent,
-        "mem": f"{stats['memory_stats']['usage']} / {stats['memory_stats']['limit']}",
+        "mem": memory,
         "env": attrs['Config'].get('Env'),
         "cmd": attrs['Config'].get('Cmd'),
         "ports": attrs['HostConfig'].get('PortBindings'),
