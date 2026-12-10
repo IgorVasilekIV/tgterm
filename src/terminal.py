@@ -24,7 +24,13 @@ def terminal_keyboard(command):
 def _clip(text, limit):
     if len(text) <= limit:
         return text
-    return text[:limit] + "\n…"
+
+    tail = text[-limit:]
+    first_newline = tail.find("\n")
+    if first_newline != -1:
+        tail = tail[first_newline + 1:]
+
+    return tail
 
 
 def _render(command, stdout_lines, stderr_lines, running=True, exit_code=None, elapsed_ms=None):
@@ -37,16 +43,13 @@ def _render(command, stdout_lines, stderr_lines, running=True, exit_code=None, e
         code = exit_code if exit_code is not None else "?"
         footer = f"<tg-emoji emoji-id='5960751816084820359'>⏲️</tg-emoji> {elapsed}  |  exit: {code}"
 
-    budget = MAX_MSG_LEN - len(header) - len(footer) - 12
     sections = []
-    for emoji, label, lines in (
-        ("6019094432790354513", "Stdout:", stdout_lines),
-        ("6019155812167981039", "Stderr:", stderr_lines),
+    for emoji, label, lines, limit in (
+        ("6019094432790354513", "Stdout:", stdout_lines, 2048),
+        ("6019155812167981039", "Stderr:", stderr_lines, 1024),
     ):
         body = html.escape("\n".join(lines)) if lines else "(empty)"
-        headroom = max(budget - 6, 0) if not sections else max(budget // 2 - 6, 0)
-        if headroom > 0 and len(body) > headroom:
-            body = _clip(body, headroom)
+        body = _clip(body, limit)
         sections.append(
             f"<tg-emoji emoji-id='{emoji}'>💬</tg-emoji> {label}\n"
             f"<pre><code class='language-bash'>{body}</code></pre>"
