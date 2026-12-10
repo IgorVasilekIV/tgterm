@@ -2,6 +2,8 @@ import asyncio
 import html
 import time
 from pathlib import Path
+import os
+import signal
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import ChosenInlineResult, InlineKeyboardButton, InlineKeyboardMarkup
@@ -10,6 +12,20 @@ from src.init import bot, logger
 MAX_LINES = 2000
 MAX_MSG_LEN = 4096
 
+active_processes = {}
+
+def kill_process(key, force=False):
+    proc = active_processes.get(key)
+    if proc is None or proc.returncode is not None:
+        return False
+    
+    sig = signal.SIGKILL if force else signal.SIGTERM
+    try:
+        os.killpg(proc.pid, sig)
+    except ProcessLookupError:
+        return False
+    
+    return True
 
 def terminal_keyboard(command):
     return InlineKeyboardMarkup(
@@ -112,7 +128,9 @@ async def execute(message, command):
         cwd=str(Path.home()),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
     )
+    active_processes[key] = proc
 
     stdout_lines = []
     stderr_lines = []
@@ -133,6 +151,7 @@ async def execute(message, command):
                 continue
     finally:
         await asyncio.gather(out_task, err_task)
+        active_processes.pop(key, None)
 
     elapsed_ms = (time.monotonic() - start) * 1000
     await update(
